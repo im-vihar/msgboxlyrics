@@ -34,26 +34,28 @@ def _lrclib(path, params):
         f"https://lrclib.net/api/{path}?{urllib.parse.urlencode(params)}",
         headers={"User-Agent": "msgboxlyrics (https://github.com/im-vihar/msgboxlyrics)"},
     )
-    with urllib.request.urlopen(req, timeout=10) as r:
+    with urllib.request.urlopen(req, timeout=6) as r:
         return json.loads(r.read())
 
 def lyrics_status(title, artist, album, duration):
     try:
-        data = _lrclib("get", {"track_name": title, "artist_name": artist,
-                               "album_name": album, "duration": int(duration)})
-    except urllib.error.HTTPError as e:
-        if e.code != 404:
-            return f"lyrics: error {e.code}", None
-        # exact signature missed (album/duration mismatch), fall back to search
-        try:
-            results = _lrclib("search", {"track_name": title, "artist_name": artist})
-        except Exception as e2:
-            return f"lyrics: error {e2}", None
-        if not results:
-            return "lyrics: not found (404)", None
-        data = min(results, key=lambda r: abs((r.get("duration") or 0) - duration))
+        results = _lrclib("search", {"track_name": title, "artist_name": artist})
     except Exception as e:
-        return f"lyrics: error {e}", None
+        results = []
+    data = None
+    if results:
+        # prefer word sync, then synced, closest duration
+        def score(r):
+            return (0 if r.get("hasWordSync") else 1 if r.get("syncedLyrics") else 2,
+                    abs((r.get("duration") or 0) - duration))
+        data = min(results, key=score)
+        if abs((data.get("duration") or 0) - duration) > 15 and not data.get("syncedLyrics"):
+            data = None
+    if not data:
+        fallback = _plain_fallback(title, artist, duration)
+        if fallback:
+            return "lyrics: lyrics.ovh plain, timing estimated", fallback
+        return "lyrics: not found", None
     if data.get("instrumental"):
         return "lyrics: instrumental", None
     if data.get("lyricsfile") and data.get("hasWordSync"):
@@ -61,15 +63,41 @@ def lyrics_status(title, artist, album, duration):
     if data.get("syncedLyrics"):
         return "lyrics: synced found", data["syncedLyrics"]
     if data.get("plainLyrics"):
-        return "lyrics: plain found, no sync", None
+        lines = [l.strip() for l in data["plainLyrics"].splitlines() if l.strip()]
+        if lines and duration:
+            step = duration / len(lines)
+            synced = "\n".join(f"[{int(i*step)//60:02d}:{i*step%60:05.2f}] {l}" for i, l in enumerate(lines))
+            return "lyrics: plain only, timing estimated", synced
+    fallback = _plain_fallback(title, artist, duration)
+    if fallback:
+        return "lyrics: lyrics.ovh plain, timing estimated", fallback
     return "lyrics: record found, no lyrics", None
 
+def _plain_fallback(title, artist, duration):
+    # lyrics.ovh: plain only, no timestamps. Spread lines evenly as last resort.
+    url = "https://api.lyrics.ovh/v1/" + urllib.parse.quote(artist) + "/" + urllib.parse.quote(title)
+    req = urllib.request.Request(url, headers={"User-Agent": "msgboxlyrics"})
+    try:
+        with urllib.request.urlopen(req, timeout=6) as r:
+            text = json.loads(r.read()).get("lyrics", "")
+    except Exception:
+        return None
+    lines = [l.strip() for l in text.splitlines() if l.strip()]
+    if not lines or not duration:
+        return None
+    step = duration / len(lines)
+    return "\n".join(f"[{int(i*step)//60:02d}:{i*step%60:05.2f}] {l}" for i, l in enumerate(lines))
+
+_parse_cache = {}
 def current_lyric(synced, pos):
-    lines = []
-    for m in re.finditer(r"\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)", synced):
-        t = int(m.group(1)) * 60 + float(m.group(2))
-        lines.append((t, m.group(3).strip()))
-    lines.sort()
+    lines = _parse_cache.get(("line", synced))
+    if lines is None:
+        lines = []
+        for m in re.finditer(r"\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)", synced):
+            t = int(m.group(1)) * 60 + float(m.group(2))
+            lines.append((t, m.group(3).strip()))
+        lines.sort()
+        _parse_cache[("line", synced)] = lines
     for i, (t, text) in enumerate(lines):
         nxt = lines[i+1][0] if i+1 < len(lines) else None
         if t <= pos and (nxt is None or pos < nxt):
@@ -107,10 +135,16 @@ def _yaml_words(lyricsfile):
     return words
 
 def current_phrase(lyricsfile, pos):
+    phrases = _parse_cache.get(("phrase", lyricsfile))
+    if phrases is not None:
+        for i, (t, phrase) in enumerate(phrases):
+            nxt = phrases[i+1][0] if i+1 < len(phrases) else None
+            if t <= pos and (nxt is None or pos < nxt):
+                return phrase, (nxt - pos if nxt else 3)
+        return "", (phrases[0][0] - pos if phrases else 3)
     words = _yaml_words(lyricsfile)
     if not words:
-        return ""
-    # phrase = run of words until a pause >0.6s or comma/semicolon
+        return "", 3
     phrases = []
     start, text, prev_t = None, "", None
     for t, w in words:
@@ -128,6 +162,7 @@ def current_phrase(lyricsfile, pos):
         prev_t = t
     if text.strip():
         phrases.append((start, text.strip()))
+    _parse_cache[("phrase", lyricsfile)] = phrases
     for i, (t, phrase) in enumerate(phrases):
         nxt = phrases[i+1][0] if i+1 < len(phrases) else None
         if t <= pos and (nxt is None or pos < nxt):
@@ -135,13 +170,16 @@ def current_phrase(lyricsfile, pos):
     return "", (phrases[0][0] - pos if phrases else 3)
 
 def show_msgbox(text, seconds):
+    # returns True if user clicked OK manually before auto-close
     def close():
         time.sleep(max(0.1, seconds))
         hwnd = ctypes.windll.user32.FindWindowW(None, "msgboxlyrics")
         if hwnd:
             ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)
+    deadline = time.time() + max(0.1, seconds)
     threading.Thread(target=close, daemon=True).start()
     ctypes.windll.user32.MessageBoxW(0, text, "msgboxlyrics", 0)
+    return time.time() < deadline - 0.15
 
 def main():
     if sys.platform != "win32":
@@ -169,10 +207,17 @@ def main():
             time.sleep(2)
             continue
         lyric, left = current_phrase(synced, pos) if "word" in status else current_lyric(synced, pos)
+        if lyric and left < 0.35:
+            # already almost over / behind: skip, don't flash missed lyrics
+            last_shown = lyric
+            time.sleep(max(left, 0.05))
+            continue
         if lyric and lyric != last_shown:
             last_shown = lyric
             print(lyric)
-            show_msgbox(lyric, left)
+            if show_msgbox(lyric, left):
+                print("stopped")
+                return
         elif not lyric:
             time.sleep(min(max(left, 0.2), 2))
         # song ended / changed handled by next loop key check
