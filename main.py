@@ -1,4 +1,4 @@
-import asyncio, sys, json, re, urllib.request, urllib.parse, urllib.error
+import asyncio, sys, json, re, time, ctypes, threading, urllib.request, urllib.parse, urllib.error
 from datetime import datetime, timezone
 
 async def windows_now_playing():
@@ -70,13 +70,11 @@ def current_lyric(synced, pos):
         t = int(m.group(1)) * 60 + float(m.group(2))
         lines.append((t, m.group(3).strip()))
     lines.sort()
-    current = ""
-    for t, text in lines:
-        if t <= pos:
-            current = text
-        else:
-            break
-    return current
+    for i, (t, text) in enumerate(lines):
+        nxt = lines[i+1][0] if i+1 < len(lines) else None
+        if t <= pos and (nxt is None or pos < nxt):
+            return text, (nxt - pos if nxt else 3)
+    return "", (lines[0][0] - pos if lines else 3)
 
 def _yaml_words(lyricsfile):
     # minimal parse, no yaml dep: words are "- text: 'x '" + "start_ms: N"
@@ -130,30 +128,54 @@ def current_phrase(lyricsfile, pos):
         prev_t = t
     if text.strip():
         phrases.append((start, text.strip()))
-    current = ""
-    for t, phrase in phrases:
-        if t <= pos:
-            current = phrase
-        else:
-            break
-    return current
+    for i, (t, phrase) in enumerate(phrases):
+        nxt = phrases[i+1][0] if i+1 < len(phrases) else None
+        if t <= pos and (nxt is None or pos < nxt):
+            return phrase, (nxt - pos if nxt else 3)
+    return "", (phrases[0][0] - pos if phrases else 3)
+
+def show_msgbox(text, seconds):
+    def close():
+        time.sleep(max(0.1, seconds))
+        hwnd = ctypes.windll.user32.FindWindowW(None, "msgboxlyrics")
+        if hwnd:
+            ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)
+    threading.Thread(target=close, daemon=True).start()
+    ctypes.windll.user32.MessageBoxW(0, text, "msgboxlyrics", 0)
 
 def main():
     if sys.platform != "win32":
         print("windows only for now")
         return
-    result = asyncio.run(windows_now_playing())
-    if not result:
-        print("nothing playing")
-        return
-    title, artist, album, pos, end = result
-    name = f"{title} - {artist}" if artist else title
-    print(f"{name} [{fmt(pos)} / {fmt(end)}]")
-    status, synced = lyrics_status(title, artist, album, end)
-    print(status)
-    if synced:
-        lyric = current_phrase(synced, pos) if "word" in status else current_lyric(synced, pos)
-        print(lyric if lyric else "(intro)")
+    cached_key = None
+    status = synced = None
+    last_shown = None
+    while True:
+        result = asyncio.run(windows_now_playing())
+        if not result:
+            print("nothing playing")
+            time.sleep(2)
+            continue
+        title, artist, album, pos, end = result
+        key = (title, artist, int(end))
+        if key != cached_key:
+            cached_key = key
+            last_shown = None
+            name = f"{title} - {artist}" if artist else title
+            print(f"{name} [{fmt(pos)} / {fmt(end)}]")
+            status, synced = lyrics_status(title, artist, album, end)
+            print(status)
+        if not synced:
+            time.sleep(2)
+            continue
+        lyric, left = current_phrase(synced, pos) if "word" in status else current_lyric(synced, pos)
+        if lyric and lyric != last_shown:
+            last_shown = lyric
+            print(lyric)
+            show_msgbox(lyric, left)
+        elif not lyric:
+            time.sleep(min(max(left, 0.2), 2))
+        # song ended / changed handled by next loop key check
 
 if __name__ == "__main__":
     main()
