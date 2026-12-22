@@ -1,0 +1,35 @@
+{
+  "mode": "line",
+  "display": "msgbox",
+  "offset_seconds": 0.0,
+  "skip_short_seconds": 0.35,
+  "fallback_plain": true,
+  "click_ok_stops": true,
+  "always_on_top": false,
+  "all_lowercase": true,
+  "window_title": "msgboxlyrics",
+  "msgbox_position": {
+    "x": 1221,
+    "y": 657
+  },
+  "provider_order": [
+    "lrc.red",
+    "lrclib",
+    "betterlyrics",
+    "unison",
+    "binimum",
+    "megalobiz",
+    "kugou",
+    "lyrics.ovh"
+  ],
+  "provider_enabled": {
+    "lrc.red": true,
+    "betterlyrics": true,
+    "unison": true,
+    "binimum": true,
+    "lrclib": true,
+    "megalobiz": true,
+    "kugou": true,
+    "lyrics.ovh": true
+  }
+}

@@ -1,1 +1,7 @@
-winrt-Windows.Media.Control
+# Windows-only media session bindings; skipped on Linux/macOS
+winrt-Windows.Media.Control; sys_platform == "win32"
+winrt-Windows.Storage.Streams; sys_platform == "win32"
+
+# cross-platform GUI and album art
+customtkinter
+Pillow
