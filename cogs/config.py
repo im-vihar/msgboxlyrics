@@ -67,7 +67,7 @@ CONFIG_PATH = _CONFIG_PATH
 def load_config():
     defaults = {"mode": "phrase", "display": "msgbox", "offset_seconds": 0.0,
                 "skip_short_seconds": 0.35, "fallback_plain": True, "click_ok_stops": True,
-                "always_on_top": True, "all_lowercase": False, "window_title": "msgboxlyrics",
+                "always_on_top": True, "all_lowercase": False, "continuous": False, "song_in_title": False, "window_title": "msgboxlyrics",
                 "msgbox_position": None,
                 "provider_order": list(DEFAULT_PROVIDER_ORDER),
                 "provider_enabled": {name: True for name in PROVIDER_IDS}}
@@ -87,7 +87,7 @@ def load_config():
     defaults["offset_seconds"] = _finite_float(defaults.get("offset_seconds"), 0.0)
     skip_short = _finite_float(defaults.get("skip_short_seconds"), 0.35)
     defaults["skip_short_seconds"] = skip_short if skip_short >= 0 else 0.35
-    for key in ("fallback_plain", "click_ok_stops", "always_on_top", "all_lowercase"):
+    for key in ("fallback_plain", "click_ok_stops", "always_on_top", "all_lowercase", "continuous", "song_in_title"):
         defaults[key] = bool(defaults.get(key))
     defaults["window_title"] = str(defaults.get("window_title") or "msgboxlyrics").strip() or "msgboxlyrics"
     defaults["msgbox_position"] = _normalize_position(defaults.get("msgbox_position"))

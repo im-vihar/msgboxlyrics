@@ -284,7 +284,7 @@ async def platform_now_playing():
     return None
 
 class _NowPlayingPoller:
-    def __init__(self, on_song=None, interval=0.2):
+    def __init__(self, on_song=None, interval=0.5):
         self.interval = interval
         self.on_song = on_song
         self._lock = threading.Lock()

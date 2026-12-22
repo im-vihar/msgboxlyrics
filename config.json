@@ -1,15 +1,17 @@
 {
-  "mode": "line",
+  "mode": "phrase",
   "display": "msgbox",
   "offset_seconds": 0.0,
   "skip_short_seconds": 0.35,
   "fallback_plain": true,
   "click_ok_stops": true,
   "always_on_top": false,
-  "all_lowercase": true,
+  "all_lowercase": false,
+  "continuous": false,
+  "song_in_title": true,
   "window_title": "msgboxlyrics",
   "msgbox_position": {
-    "x": 1221,
+    "x": 1176,
     "y": 657
   },
   "provider_order": [

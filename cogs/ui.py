@@ -167,7 +167,7 @@ def ui_main():
     add("window title", entry(vars_["window_title"]))
     for key, label in [("fallback_plain", "plain lyrics fallback"),
                        ("click_ok_stops", "click ok to pause"),
-                       ("all_lowercase", "all lowercase lyrics")]:
+                       ("all_lowercase", "all lowercase lyrics"), ("continuous", "continuous"), ("song_in_title", "song name in title")]:
         vars_[key] = ctk.BooleanVar(value=bool(cfg[key]))
         add(label, switch(vars_[key]))
     section("providers")
@@ -318,6 +318,8 @@ def ui_main():
         out["click_ok_stops"] = bool(vars_["click_ok_stops"].get())
         out["always_on_top"] = bool(vars_["always_on_top"].get())
         out["all_lowercase"] = bool(vars_["all_lowercase"].get())
+        out["continuous"] = bool(vars_["continuous"].get())
+        out["song_in_title"] = bool(vars_["song_in_title"].get())
         out["window_title"] = vars_["window_title"].get().strip() or "msgboxlyrics"
         enabled = {}
         for pid in PROVIDER_IDS:

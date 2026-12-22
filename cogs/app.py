@@ -104,7 +104,7 @@ def run_lyrics(cfg, stop_event, log=print, paused_event=None, on_pause=None, on_
                         lyric, left, lyric_t = _phrase_info(synced, pos)
                 else:
                     lyric, left, lyric_t = _line_info(synced, pos)
-                if lyric and left < float(cfg.get("skip_short_seconds", 0.35)):
+                if lyric and not cfg.get("continuous", True) and left < float(cfg.get("skip_short_seconds", 0.35)):
                     # already almost over / behind: skip, don't flash missed lyrics
                     stop_event.wait(max(left, 0.05))
                     continue
@@ -113,9 +113,12 @@ def run_lyrics(cfg, stop_event, log=print, paused_event=None, on_pause=None, on_
                     last_shown = shown_id
                     log(lyric)
                     # no hanging old lyric in instrumental gaps: cap display time
-                    words = max(1, len(lyric.split()))
-                    cap = max(1.2, min(6.0, 0.45 * words + 0.8))
-                    left = min(left, cap)
+                    if cfg.get("continuous", True):
+                        left = left + 2.0
+                    else:
+                        words = max(1, len(lyric.split()))
+                        cap = max(2.5, min(10.0, 0.7 * words + 1.5))
+                        left = min(left, cap)
                     if cfg.get("display") == "print":
                         stop_event.wait(max(left, 0.05))
                     else:
@@ -157,7 +160,7 @@ def run_lyrics(cfg, stop_event, log=print, paused_event=None, on_pause=None, on_
                             lyric.lower() if cfg.get("all_lowercase") else lyric,
                             left,
                             should_close=should_close,
-                            title=cfg.get("window_title") or "msgboxlyrics",
+                            title=(f"{title} - {artist}" if cfg.get("song_in_title") and title else cfg.get("window_title") or "msgboxlyrics"),
                             always_on_top=lambda: bool(cfg.get("always_on_top", True)),
                             position=cfg.get("msgbox_position"),
                             on_position=lambda pos: _remember_msgbox_position(cfg, pos),

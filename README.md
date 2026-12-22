@@ -1,6 +1,13 @@
 # msgboxlyrics
 
-shows synced lyrics for whatever is currently playing, in a popup box.
+<p align="center"><img src="demo.gif" height="240"></p>
+
+<details><summary>config ui</summary>
+
+<img src="screenshot.png" height="320">
+
+</details>
+shows synced lyrics for whatever is currently playing, in an aesthetic message box. honestly very overengineered.
 
 ## features
 
@@ -10,6 +17,7 @@ shows synced lyrics for whatever is currently playing, in a popup box.
 - reorderable and toggleable lyric providers
 - album art in the controller when the player exposes it
 - tiny config gui with live save to `config.json`
+- linux support
 
 ## install
 
@@ -75,13 +83,6 @@ the config window opens; press start. settings save to `config.json` as you edit
 lrc.red, betterlyrics, unison, binimum, lrclib, megalobiz, kugou, lyrics.ovh.
 you can disable any of these and customize the order of fallback of providers.
 
-
-the Linux media/notification paths are unit-tested by mocking subprocesses,
-so the test suite runs on any platform:
-
-```bash
-```
-
 ## layout
 
 ```text
@@ -89,3 +90,6 @@ main.py              entry point (also re-exports the old module API)
 config.json          saved settings
 cogs/               app package (ui, app, nowplaying, display, lyrics, providers, config)
 ```
+
+
+made for Hack Club Crossroads. this project is honestly useless, but cool.
